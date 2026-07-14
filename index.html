@@ -1,0 +1,2040 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no">
+<title>工房スイーツゲーム 音つき完成版 v8</title>
+<style>
+  :root {
+    color-scheme: light;
+    --panel: rgba(255,255,255,.88);
+    --ink: #263238;
+  }
+  * { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { margin: 0; width: 100%; height: 100%; overflow: hidden; background: #9fe7ff; font-family: system-ui, -apple-system, "Noto Sans JP", sans-serif; }
+  body { touch-action: none; }
+  #wrap { position: fixed; inset: 0; display: grid; place-items: center; }
+  canvas {
+    width: min(100vw, 520px);
+    height: 100vh;
+    max-height: 100dvh;
+    display: block;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    background: transparent;
+  }
+  #hud {
+    position: fixed;
+    top: max(10px, env(safe-area-inset-top));
+    left: 50%;
+    transform: translateX(-50%);
+    width: min(calc(100vw - 16px), 520px);
+    display: flex;
+    justify-content: space-between;
+    align-items: flex-start;
+    gap: 8px;
+    pointer-events: none;
+    color: var(--ink);
+  }
+  .pill {
+    min-width: 92px;
+    padding: 8px 12px;
+    border: 3px solid rgba(31,122,89,.75);
+    border-radius: 18px;
+    background: var(--panel);
+    box-shadow: 0 4px 0 rgba(0,0,0,.12);
+    font-weight: 800;
+  }
+  .pill small { display:block; font-size:10px; opacity:.65; line-height:1; }
+  .pill strong { font-size:22px; line-height:1.1; }
+  .scorePill {
+    min-width: 104px;
+  }
+
+  .moneyPill {
+    min-width: 108px;
+    min-height: 56px;
+    display: flex;
+    align-items: flex-end;
+    justify-content: center;
+    gap: 6px;
+    padding: 10px 12px;
+  }
+
+  .moneyPill strong {
+    font-size: 24px;
+    line-height: 1;
+  }
+
+  .currency {
+    font-weight: 900;
+    font-size: 15px;
+    line-height: 1.1;
+    color: #275462;
+    opacity: .8;
+    margin-bottom: 1px;
+  }
+
+  .shotPreview {
+    position: relative;
+    width: 118px;
+    height: 92px;
+    border: 3px solid rgba(31,122,89,.75);
+    border-radius: 16px;
+    background: var(--panel);
+    box-shadow: 0 4px 0 rgba(0,0,0,.12);
+    overflow: hidden;
+    flex: 0 0 auto;
+  }
+
+  .currentHudIcon,
+  .nextHudIcon {
+    position: absolute;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+
+  /* 大きい現在弾を左上寄りに */
+  .currentHudIcon {
+    left: 7px;
+    top: 7px;
+    width: 62px;
+    height: 62px;
+    z-index: 1;
+  }
+
+  /* 小さいNEXTを右下寄りに少し重ねる */
+  .nextHudIcon {
+    right: 8px;
+    bottom: 8px;
+    width: 38px;
+    height: 38px;
+    z-index: 2;
+    filter: drop-shadow(0 1px 0 rgba(255,255,255,.85));
+  }
+
+  #cycleMilestones {
+    position: fixed;
+    top: calc(max(10px, env(safe-area-inset-top)) + 10px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: 114px;
+    height: 22px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 0px;
+    z-index: 6;
+    pointer-events: none;
+  }
+
+  .cycleMilestoneIcon {
+    width: clamp(19px, 5.6vw, 28px);
+    height: clamp(19px, 5.6vw, 28px);
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    filter: drop-shadow(0 1px 0 rgba(255,255,255,.7))
+            drop-shadow(0 2px 1px rgba(0,0,0,.18));
+    animation: milestonePop .24s ease-out;
+  }
+
+  @keyframes milestonePop {
+    0% { transform: scale(.35); opacity: .2; }
+    70% { transform: scale(1.18); opacity: 1; }
+    100% { transform: scale(1); opacity: 1; }
+  }
+
+  #autoFireButton {
+    position: fixed;
+    top: calc(max(10px, env(safe-area-inset-top)) + 80px);
+    left: max(12px, calc((100vw - min(100vw, 520px)) / 2 + 12px));
+    width: 74px;
+    height: 42px;
+    border: 4px solid #335db4;
+    border-radius: 11px;
+    background: #eaf2ff;
+    box-shadow:
+      inset 0 0 0 2px rgba(255,255,255,.85),
+      0 4px 0 rgba(39,62,114,.25);
+    color: #25467f;
+    font: 900 13px/1 system-ui, -apple-system, "Noto Sans JP", sans-serif;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 3px;
+    z-index: 8;
+    touch-action: manipulation;
+    user-select: none;
+  }
+
+  #autoFireButton .autoState {
+    font-size: 10px;
+    opacity: .72;
+  }
+
+  #autoFireButton.isOn {
+    background: #d9f0ff;
+    border-color: #2484d8;
+    color: #0d5fa6;
+    box-shadow:
+      inset 0 0 0 2px rgba(255,255,255,.9),
+      0 4px 0 rgba(27,94,153,.28),
+      0 0 12px rgba(58,160,255,.28);
+  }
+
+
+
+  #fanFooter {
+    position: fixed;
+    left: 50%;
+    bottom: max(3px, env(safe-area-inset-bottom));
+    transform: translateX(-50%);
+    width: min(calc(100vw - 20px), 500px);
+    height: 20px;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    z-index: 8;
+    font-size: 10px;
+    line-height: 1;
+    color: rgba(55, 67, 70, .76);
+    white-space: nowrap;
+    pointer-events: auto;
+  }
+
+  #fanFooter a {
+    color: #2a6d83;
+    font-weight: 800;
+    text-decoration: underline;
+    text-underline-offset: 2px;
+  }
+
+  #fanFooter .separator {
+    margin: 0 5px;
+    opacity: .5;
+  }
+
+  #soundButton {
+    position: fixed;
+    right: max(12px, calc((100vw - min(100vw, 520px)) / 2 + 12px));
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 86px);
+    width: 42px;
+    height: 42px;
+    border: 3px solid rgba(47,143,104,.72);
+    border-radius: 50%;
+    background: rgba(255,255,255,.92);
+    box-shadow: 0 3px 0 rgba(0,0,0,.14);
+    font-size: 20px;
+    line-height: 1;
+    display: grid;
+    place-items: center;
+    z-index: 9;
+    touch-action: manipulation;
+    user-select: none;
+  }
+
+  #soundButton.isMuted {
+    opacity: .72;
+    filter: grayscale(.35);
+  }
+
+  #centerMsg {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    width: min(82vw, 360px);
+    padding: 18px 20px;
+    border-radius: 22px;
+    background: rgba(255,255,255,.94);
+    border: 4px solid #2f8f68;
+    box-shadow: 0 10px 30px rgba(0,0,0,.22);
+    text-align:center;
+    color:#263238;
+    display:none;
+  }
+  #centerMsg h1 { margin:0 0 8px; font-size:26px; }
+  #centerMsg p { margin:6px 0 14px; }
+  #restart {
+    border:0;
+    border-radius:999px;
+    padding:12px 22px;
+    background:#ffb02e;
+    box-shadow:0 4px 0 #c57800;
+    font-weight:900;
+    font-size:17px;
+  }
+
+  #orderBoard {
+    position: fixed;
+    top: calc(max(10px, env(safe-area-inset-top)) + 42px);
+    left: 50%;
+    transform: translateX(-50%);
+    width: 172px;
+    height: 68px;
+    padding: 11px 14px 11px 12px;
+
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 10px;
+
+    z-index: 5;
+    pointer-events: none;
+    overflow: visible;
+
+    /* 黒板本体 */
+    background:
+      linear-gradient(rgba(255,255,255,.035), rgba(0,0,0,.04)),
+      #294d34;
+
+    /* 木枠を多重box-shadowで描く */
+    border: 5px solid #d98332;
+    border-radius: 4px;
+    box-shadow:
+      0 0 0 3px #8f4f24,
+      inset 0 0 0 3px #183b27,
+      inset 0 0 0 5px rgba(255,255,255,.05),
+      0 5px 0 rgba(76,48,27,.42);
+
+    color: #fff8d6;
+  }
+
+  /* ドット絵っぽい木枠の角ハイライト */
+  #orderBoard::before,
+  #orderBoard::after {
+    content: "";
+    position: absolute;
+    pointer-events: none;
+  }
+
+  #orderBoard::before {
+    left: 3px;
+    top: 3px;
+    width: 12px;
+    height: 4px;
+    background: #ffb45d;
+    box-shadow:
+      0 4px 0 #e9913c,
+      154px 0 0 #ffb45d,
+      154px 4px 0 #e9913c;
+  }
+
+  #orderBoard::after {
+    left: 3px;
+    bottom: 3px;
+    width: 12px;
+    height: 4px;
+    background: #b7662d;
+    box-shadow:
+      154px 0 0 #b7662d;
+  }
+
+  .orderIcon {
+    position: relative;
+    z-index: 1;
+    width: 38px;
+    height: 38px;
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+    flex: 0 0 auto;
+    filter: drop-shadow(0 1px 0 rgba(0,0,0,.55));
+  }
+
+  .orderCount {
+    position: relative;
+    z-index: 1;
+    font-weight: 900;
+    font-size: 29px;
+    line-height: 1;
+    letter-spacing: .01em;
+    min-width: 72px;
+    text-align: left;
+    color: #fff8d6;
+    text-shadow: 0 2px 0 rgba(36, 44, 17, .72);
+    white-space: nowrap;
+  }
+
+  #evolutionBar {
+    position: fixed;
+    left: 50%;
+    bottom: calc(max(8px, env(safe-area-inset-bottom)) + 24px);
+    transform: translateX(-50%);
+    width: min(calc(100vw - 16px), 504px);
+    padding: 7px 8px 8px;
+    border-radius: 16px;
+    background: rgba(255,255,255,.90);
+    border: 2px solid rgba(47,143,104,.62);
+    box-shadow: 0 4px 12px rgba(0,0,0,.14);
+    color: #275462;
+    z-index: 5;
+    pointer-events: none;
+  }
+  .evoTitle {
+    display: none;
+  }
+  #evoItems {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    gap: 2px;
+  }
+  .evoCell {
+    flex: 1 1 0;
+    min-width: 0;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+  }
+  .evoIcon {
+    width: clamp(19px, 5.6vw, 28px);
+    height: clamp(19px, 5.6vw, 28px);
+    image-rendering: pixelated;
+    image-rendering: crisp-edges;
+  }
+  .evoArrow {
+    flex: 0 0 auto;
+    font-size: clamp(9px, 2.4vw, 13px);
+    font-weight: 900;
+    opacity: .5;
+    margin: 0 -1px;
+  }
+
+  #hint {
+    display: none;
+  }
+</style>
+</head>
+<body>
+<div id="wrap"><canvas id="game"></canvas></div>
+
+<div id="hud">
+  <div class="pill moneyPill" id="moneyPill" aria-label="お金">
+    <strong id="score">0</strong>
+    <span class="currency">G</span>
+  </div>
+  <div class="shotPreview" aria-label="現在と次のショット">
+    <canvas id="currentIcon" class="currentHudIcon" width="64" height="64" aria-label="現在のショット"></canvas>
+    <canvas id="nextIcon" class="nextHudIcon" width="42" height="42" aria-label="次のショット"></canvas>
+  </div>
+</div>
+
+<div id="cycleMilestones" aria-label="周回記録"></div>
+
+<button id="autoFireButton" type="button" aria-pressed="false">
+  <span>連打</span>
+  <span class="autoState">OFF</span>
+</button>
+
+<div id="orderBoard" aria-label="注文ボード">
+  <canvas id="orderIcon" class="orderIcon" width="40" height="40" aria-label="注文アイテム"></canvas>
+  <div class="orderCount"><span id="orderCurrent">0</span>/<span id="orderTarget">0</span></div>
+</div>
+
+<div id="evolutionBar" aria-label="進化順">
+  <div class="evoTitle">進化</div>
+  <div id="evoItems"></div>
+</div>
+
+<footer id="fanFooter">
+  <a href="https://so2.mutoys.com/" target="_blank" rel="noopener noreferrer">SOLD OUT2</a>
+  <span>&nbsp;非公式ファンゲーム</span>
+</footer>
+
+<button id="soundButton" type="button" aria-label="サウンド切替" aria-pressed="false">🔊</button>
+
+<div id="centerMsg">
+  <h1>ゲームオーバー</h1>
+  <p id="finalScore"></p>
+  <button id="restart">もう一回</button>
+</div>
+
+<div id="hint">左右に位置を決めて指をはなすと、ツルツルの机の上を真上へスーッと滑る！</div>
+
+<script>
+(() => {
+  "use strict";
+
+  const canvas = document.getElementById("game");
+  const ctx = canvas.getContext("2d", { alpha: true });
+  const scoreEl = document.getElementById("score");
+  const moneyPill = document.getElementById("moneyPill");
+  const currentIcon = document.getElementById("currentIcon");
+  const nextIcon = document.getElementById("nextIcon");
+  const orderIcon = document.getElementById("orderIcon");
+  const orderCurrentEl = document.getElementById("orderCurrent");
+  const orderTargetEl = document.getElementById("orderTarget");
+  const centerMsg = document.getElementById("centerMsg");
+  const finalScore = document.getElementById("finalScore");
+  const restartBtn = document.getElementById("restart");
+  const evoItems = document.getElementById("evoItems");
+  const cycleMilestones = document.getElementById("cycleMilestones");
+  const autoFireButton = document.getElementById("autoFireButton");
+  const autoStateEl = autoFireButton.querySelector(".autoState");
+  const soundButton = document.getElementById("soundButton");
+
+  const orderBoardFrameImg = new Image();
+  orderBoardFrameImg.src = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADoAAAA8CAYAAAA34qk1AAAA20lEQVR4nO3aMQ4BURSF4Us0UwkxOskkVmAJakvQqS3FVnQatUJrAxIhGhJKJYVE1O69JMf/9e/l/JkpnxkAAACgqfbpwemwf48ckq3hOTybDMzM7HbeRWxJ5Qo1e0Ye99uILancoWZmo1Uz4ppUrtD3X7bVa3u3pKr/esC3EKqGUDWEqiFUDaFqCFVDqBpC1RCqhlA1hKohVA2haghVQ6gaQtUQqoZQNX8T6np+U5TV6wnO9XCJ2JMm5EHVZtyJuCaV+9ctyipgRj7XF50vllE70rlC16du1I50D/A8GsPoEbh/AAAAAElFTkSuQmCC";
+
+  const fieldFrameImg = new Image();
+  fieldFrameImg.src = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAADwAAAA8CAYAAAA6/NlyAAAEjUlEQVR4nO1az2sbRxT+Zne1Eo1ipytRY6hzaKntChxEIVAoKRQffA701D8g0ENbevBf0UMpvfWf6LkH4+KkUDC0wgYlFiQQmuLWQQqpNyCvtJkeRm92ZrUx1uxm1yL7gQ4azffmvfnx5n2rBUqUKFGiRIkSJUqUKGECltS4vbXC0xj97pe/NLsm9uI2soITb9jeWuFffv6p/F5xha92Q+8a9sewGw5enoUIBnpf4K4W4Ndf3JqJPwoYgD3NRlYTMLUS39wRwVpVe8oxAOB+8mJRQNQva/73P+7KvmmCl0Q1WAL3OeyGg7A/lk6RQ8EAqC3b0knuc7A6y4X/w097xkFr+4z7fLKd1O0pBhoeh0B/jFHA4HqA64nZZ3WGYABU3Pz4aaAFfNjpob3ZAiCcGQUMo+MQFZejtiy62oAYHMJJ4Wy0ErRqr5OfWcDqQBU32nLUDojZVtsxOWPAJNnkwP/2q88A7HKTba0FvN5awyjQzxYgEgirM1hVWzuDAOTMDycrMQpYLnxxk+zNHLQDiIQlrg59IDpTrie+q7NcccfR2UK0Le0c+SawtrdWuNgikcFgEGXI2rINq2rLwUcBk06G/fHkfNmF8E0gtzQlDeEEwOpMXhciMzK5CuSces0UwTcOmKodOk+AnknV5EFOqJVT0fyZAxaGOYbHoTTueqLdqkarAESVEs0w3atF8Y0CJiOuh6ksWnHHU8WANrv9MbiP4vgmARPUIr7iIjKu3JUvz0LNKepXBN84YKphawkFPxlXB1EdU+vfPPkPukfmAatIOhuszjSVU3Gn1U3e/PZmC7vdf5OjOgcOABzcO8J6a01e5lTDCuPn62FAP2958k3gAMBGe1WrslxcTM/SoPEVy4tvHDCrMynVCOp9p+lRJOvZIvgmsFQy9zmCQVTaEeyGg1EgJoX6kp5VH9HkzTeBA+SvZ7Pgp8rSeevZLPjt5RRZGshfz2bFNwq4s9OdZOp89WwaPmBWbVkAtOdYwHzo4dSV1rzp4Q131fwMF61n89TDFiBKS9KjBHp2rBbxNBgAuRqqEMibbwJtmt4IPTx5zMk32qtvhh5W/1OaJz1sHHC8YV70cKqHeEXp2cL0sHq/zYsePuz0jAK2gEgPq9uLNCoVBNznsqZldVHx2A0HdsMphL/eWjMPuNTDuPx62BQOAPy69yc2b9+cGz382+9/pAu49d4Kdn7eBwB88vFHl1YPP97v4dFTUZY1Fq4A8M0CJjQWruBB9wg3PJEQLpMefrzfw/UPP8BC82907p/MHCiBAeIP8Rvv1iezJrDeWpvaUoednsyO8ftRDaaz070wnzjn8YfHobaND5742bzFAwBLTQ/D02dCYHf13/r/vbiQ8Jb9MuIvVkVsB09m38JxWIB40Us1Vrv6NpaaHharDItVhqWmpw1IbeonqZ/6+6va45+kftR2rcZxrZbBg3iCeIKQ9BThn1gfvS3ejxRY3Nar2uNI6pc2UIL2Jt7771zVfnx4cvraXvK8KLL2S1vh68235Hl5fsbx8OTU1M9MkaVf577mW/TqErL0638bO9ZM5/hRgAAAAABJRU5ErkJggg==";
+
+  const fairySprite = new Image();
+
+  fairySprite.src = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAABAAAAAQCAYAAAAf8/9hAAAA50lEQVR4nI2T0ZGEQAhEn1ubETkxMUFM0zFxH+o66pwlVXwwRbd0C1QVe/ZeNdZv8sMWEoVBJsVDSJRE7X2fp+YZGAPseHtN8ANf4hXBFawEdxaA79horWGAmkoCdwOP5UQ2gAGWqs2z1k7mCSEBFljYFHyXEA5uCB1T0bBsqAmzVc74p04EP5j3g8CMlOOWmBpXIw8Ju4xwkFDmCQyQxMo/9YBtSbZJbK0J2hR4I9jBZpDa9R/hdgcfHihLw6NthmhIlPMVvx1Ij+pV5VFVParCHw9suomWbSgMsv1/YFPm8cs9Hif5A0S9BoVx1zr2AAAAAElFTkSuQmCC";
+
+  const milestoneSpriteSheet = new Image();
+  milestoneSpriteSheet.src = "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAHAAAAAQCAYAAADOFPsRAAAEvklEQVR4nO1YL4wmNRT/lZycU1hgFQK7HQMLCRoSMKtOod4YxCEIatUqQgiINa2HhGQNAuxdwu1i2s9ewgaxnAYznyIkP0TbmU7n73dLCCT3vrxvptP+Xl/n1/faDvBC/kvCqCiunG4OvDRXUVUVc72jQ7ke0nYrdqudNdxd/B8CHUgT1QXdhOO3AMBHj0Lx4mK5/SSBVVVxv9+rXBOJB5BJUkBKKquoc3hVKOg06HRev9pnaufo4Oi29k0KUdSTjqDrHq3ZGIiqAWgHaBfufSB1we9OInnddaItr66upm0tEXQgeb06Xc7e1Wig073KYRHosh+cbMWW5PVq2EUghVvskc71akzAmuko5+XxavaJhPH2fPj83lTvJVH7/V7l14XBKwBkLCllQ2UfRantUjQRAFTt+wdmoXWBFRpYeFjV5BG4RZJPTFGnapVHIAAoZdWq/3Qz/cYh0YGqHtq4PQeOzoDP3x/DPvsBODk5AS+P8dvT3aD9IIUm4tov92gf79F+dw+t+Qsb18GQ9gwAi/Q3225OElmUcF+QvwwlYVUDqxoYErWqN2O7m4I8VY/cVSVmYEgA2DraqKHqGvCBOWWhaEbkKXW6w9EZ8OTh2N71TSD14zdD+egM4OVxV99FYFVVbB/vcf/dCtAAdFy7bn9C+82vgPsT978Ka+Pqi0gzLa1/3uf1y3itgwGZJK58aQNbjVKQOAPSvd3e98B+IpKO3XjmbMQU34n34RV2kZj5oJoRnrw8hjrd4e2vxw7lEalOd10UHp2FR8NNjBa07YNAoo8RdPQO8MFHwIeTA54XnxGQBmAMsLzb651NKdT77AUKoB1EppOBo4NAQ6C7+w453qSsS1MHjf07uEkbygZSvM+46knrfeCyD08eDgmbSqeJvNtzAGkNrKqKbfuga5Tf59J+sp+Lwn53JlJUFanUGKBppmZyZ4OCuQgEfA3ru/YDqVUNR9ddLYYvUYSw82tYXHtDFR0B4wJ50UwtdRrSHInj9a8g0gGoh5Gs1OluYC8n7voGeOt14NnvoZxSaFoLZ8+BQydsSKmvLLaaeCl2GIkAQopckUReOYt1iMA5SZuWRF6WPqH1xNzqpT+6iIAigcgIV1ZBKNAGyIJ6/Vjj/eAqmB2+AoAvfgyEXd/0Fa++HDYx3//SP8tT6HgXamPEeABGQlmkf74qOWka8B6qQYg8rWG0RrNiQdU+RGFcDpVFSJ1aQ2ugWTBQEofawpiwtG4aQo71gTwIYK3ttgWb8JkdZS2EhI7RPRGFAIBP3wOuInnP/gjXi59DunztjX7tS+R1wKqq+jObAamjpq8I6SrYshsdn2OMIZyjIRkPGaWN8hPSULWjCGkMKcvnsBHWmHAUS/gF7LQNAWFAzaBYP5OOfBCye6cOQQsbs2O/PQ/nRF4e52dAoPShqqpAUtbJc5A3Hkw4By+Rt4gX4VbyRtiSvAPwgSwTDu40JEwob8Xn3wFy8qjDCWnCTldOh3buzkbkpbrJXquqGkZd0ucjL3cs138DT5ExeYdOgG7mmfhBCW7bV5hE2Ax5ssGHjKjya8xYRITlx+s5FRHK3D4+DmBCl57/k/ipNnN6F+xUCrwLftaOtXYr9oX8H+VvXCke/ZxE4QcAAAAASUVORK5CYII=";
+
+  const spriteSheet = new Image();
+  spriteSheet.src = "data:image/png;base64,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";
+
+  const LEVELS = 9;
+  const radii = [21, 25, 30, 36, 43, 51, 60, 70, 81];
+  const names = ["すああま","キャンディ","はちみつ","パプリカクッキー","かき氷","チョコレート","パプリカのケーキ","豪華なケーキ","ご褒美スイーツ"];
+
+  let W = 390, H = 760, DPR = 1;
+
+  // ================================================================
+  // AUDIO ENGINE
+  // すべてWeb Audio APIでその場生成。外部音声ファイル不要。
+  // ================================================================
+  let audioCtx = null;
+  let masterGain = null;
+  let musicGain = null;
+  let sfxGain = null;
+  let audioStarted = false;
+  let audioMuted = false;
+  let bgmTimer = null;
+  let bgmStep = 0;
+  let lastCollisionSoundAt = 0;
+  let lastMoneyTickAt = 0;
+
+  function ensureAudio() {
+    if (!audioCtx) {
+      const AC = window.AudioContext || window.webkitAudioContext;
+      if (!AC) return false;
+
+      audioCtx = new AC();
+
+      const compressor = audioCtx.createDynamicsCompressor();
+      compressor.threshold.value = -18;
+      compressor.knee.value = 14;
+      compressor.ratio.value = 4;
+      compressor.attack.value = .003;
+      compressor.release.value = .18;
+
+      masterGain = audioCtx.createGain();
+      masterGain.gain.value = audioMuted ? 0 : 0.72;
+
+      musicGain = audioCtx.createGain();
+      musicGain.gain.value = 0.18;
+
+      sfxGain = audioCtx.createGain();
+      sfxGain.gain.value = 0.62;
+
+      musicGain.connect(masterGain);
+      sfxGain.connect(masterGain);
+      masterGain.connect(compressor);
+      compressor.connect(audioCtx.destination);
+    }
+
+    if (audioCtx.state === "suspended") {
+      audioCtx.resume();
+    }
+
+    if (!audioStarted) {
+      audioStarted = true;
+      startBgm();
+    }
+    return true;
+  }
+
+  function setMuted(muted) {
+    audioMuted = muted;
+    soundButton.textContent = muted ? "🔇" : "🔊";
+    soundButton.classList.toggle("isMuted", muted);
+    soundButton.setAttribute("aria-pressed", muted ? "true" : "false");
+    if (masterGain && audioCtx) {
+      masterGain.gain.cancelScheduledValues(audioCtx.currentTime);
+      masterGain.gain.setTargetAtTime(muted ? 0 : 0.72, audioCtx.currentTime, .025);
+    }
+  }
+
+  soundButton.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+  });
+
+  soundButton.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    ensureAudio();
+    setMuted(!audioMuted);
+  });
+
+  // ブラウザの自動再生制限対策。最初の操作で音を開始。
+  document.addEventListener("pointerdown", () => ensureAudio(), { once: true, passive: true });
+
+  function midiToHz(midi) {
+    return 440 * Math.pow(2, (midi - 69) / 12);
+  }
+
+  function tone({
+    freq = 440,
+    when = 0,
+    dur = .12,
+    type = "sine",
+    gain = .12,
+    attack = .004,
+    release = .08,
+    destination = null,
+    detune = 0
+  } = {}) {
+    if (!ensureAudio()) return;
+    const t = audioCtx.currentTime + when;
+    const out = destination || sfxGain;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(freq, t);
+    osc.detune.setValueAtTime(detune, t);
+
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(Math.max(.0002, gain), t + attack);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + release);
+
+    osc.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + dur + release + .03);
+  }
+
+  function pitchedSweep({
+    from = 440,
+    to = 880,
+    dur = .16,
+    gain = .12,
+    type = "sine",
+    when = 0,
+    destination = null
+  } = {}) {
+    if (!ensureAudio()) return;
+    const t = audioCtx.currentTime + when;
+    const out = destination || sfxGain;
+    const osc = audioCtx.createOscillator();
+    const g = audioCtx.createGain();
+
+    osc.type = type;
+    osc.frequency.setValueAtTime(from, t);
+    osc.frequency.exponentialRampToValueAtTime(Math.max(20, to), t + dur);
+
+    g.gain.setValueAtTime(.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + .008);
+    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+
+    osc.connect(g);
+    g.connect(out);
+    osc.start(t);
+    osc.stop(t + dur + .03);
+  }
+
+  function noiseBurst({ dur = .05, gain = .04, highpass = 1200, when = 0 } = {}) {
+    if (!ensureAudio()) return;
+    const t = audioCtx.currentTime + when;
+    const length = Math.max(1, Math.floor(audioCtx.sampleRate * dur));
+    const buffer = audioCtx.createBuffer(1, length, audioCtx.sampleRate);
+    const data = buffer.getChannelData(0);
+    for (let i = 0; i < length; i++) {
+      data[i] = (Math.random() * 2 - 1) * (1 - i / length);
+    }
+
+    const src = audioCtx.createBufferSource();
+    const filter = audioCtx.createBiquadFilter();
+    const g = audioCtx.createGain();
+
+    filter.type = "highpass";
+    filter.frequency.value = highpass;
+
+    g.gain.setValueAtTime(gain, t);
+    g.gain.exponentialRampToValueAtTime(.0001, t + dur);
+
+    src.buffer = buffer;
+    src.connect(filter);
+    filter.connect(g);
+    g.connect(sfxGain);
+    src.start(t);
+  }
+
+  // --- SE ----------------------------------------------------------
+
+  function sfxShoot() {
+    pitchedSweep({ from: 230, to: 520, dur: .09, gain: .075, type: "triangle" });
+    noiseBurst({ dur: .045, gain: .018, highpass: 1600 });
+  }
+
+  function sfxCollision(strength = 1) {
+    if (!audioCtx) return;
+    const now = performance.now();
+    if (now - lastCollisionSoundAt < 42) return;
+    lastCollisionSoundAt = now;
+
+    const s = Math.max(.25, Math.min(1, strength));
+    const base = 145 + Math.random() * 65;
+    tone({ freq: base, dur: .035, type: "sine", gain: .028 + s * .035, release: .045 });
+    tone({ freq: base * 2.1, dur: .025, type: "triangle", gain: .012 + s * .018, release: .035 });
+  }
+
+  function sfxMerge(level = 0) {
+    const root = 520 + level * 22;
+    tone({ freq: root, when: 0, dur: .08, type: "sine", gain: .10, release: .08 });
+    tone({ freq: root * 1.25, when: .045, dur: .09, type: "triangle", gain: .085, release: .08 });
+    tone({ freq: root * 1.5, when: .095, dur: .12, type: "sine", gain: .075, release: .11 });
+    noiseBurst({ dur: .035, gain: .012, highpass: 2600, when: .03 });
+  }
+
+  function sfxOrderReady() {
+    // キラリン。完成品が一瞬残る演出に合わせる。
+    tone({ freq: 880, when: 0, dur: .12, type: "sine", gain: .11, release: .16 });
+    tone({ freq: 1174.66, when: .055, dur: .14, type: "sine", gain: .10, release: .18 });
+    tone({ freq: 1567.98, when: .11, dur: .18, type: "sine", gain: .09, release: .22 });
+    noiseBurst({ dur: .07, gain: .018, highpass: 4200, when: .07 });
+  }
+
+  function sfxFairyFly() {
+    pitchedSweep({ from: 900, to: 1450, dur: .28, gain: .045, type: "sine" });
+  }
+
+  function sfxMoneyTick() {
+    if (!audioCtx) return;
+    const now = performance.now();
+    if (now - lastMoneyTickAt < 32) return;
+    lastMoneyTickAt = now;
+    const n = 1150 + Math.random() * 280;
+    tone({ freq: n, dur: .022, type: "square", gain: .025, release: .025 });
+  }
+
+  function sfxCycleComplete() {
+    [523.25, 659.25, 783.99, 1046.5].forEach((f, i) => {
+      tone({ freq: f, when: i * .085, dur: .13, type: "triangle", gain: .09, release: .14 });
+    });
+  }
+
+  function sfxToggle(on) {
+    tone({
+      freq: on ? 740 : 430,
+      dur: .07,
+      type: "triangle",
+      gain: .065,
+      release: .06
+    });
+  }
+
+  function sfxGameOver() {
+    [392, 329.63, 261.63].forEach((f, i) => {
+      tone({ freq: f, when: i * .12, dur: .16, type: "triangle", gain: .085, release: .18 });
+    });
+  }
+
+  // --- BGM ---------------------------------------------------------
+  // 軽い錬金術・工房感のある、木琴/ベル＋やわらかい伴奏。
+  // 完全合成なので著作権フリーかつHTML単体で動作。
+  const bgmLead = [72, 76, 79, 76, 74, 77, 81, 77, 72, 76, 79, 83, 81, 79, 76, 74];
+  const bgmBass = [48, 48, 53, 53, 45, 45, 50, 50];
+  const bgmChords = [
+    [60, 64, 67],
+    [65, 69, 72],
+    [57, 60, 64],
+    [62, 65, 69]
+  ];
+
+  function bgmPluck(midi, when = 0, gain = .045) {
+    if (!audioCtx || audioMuted) return;
+    const f = midiToHz(midi);
+    tone({
+      freq: f,
+      when,
+      dur: .07,
+      type: "triangle",
+      gain,
+      attack: .003,
+      release: .18,
+      destination: musicGain
+    });
+    tone({
+      freq: f * 2,
+      when,
+      dur: .035,
+      type: "sine",
+      gain: gain * .25,
+      attack: .002,
+      release: .08,
+      destination: musicGain
+    });
+  }
+
+  function bgmPad(notes, when = 0) {
+    if (!audioCtx || audioMuted) return;
+    notes.forEach((midi, i) => {
+      tone({
+        freq: midiToHz(midi),
+        when,
+        dur: 1.25,
+        type: i === 1 ? "sine" : "triangle",
+        gain: .014,
+        attack: .12,
+        release: .55,
+        destination: musicGain,
+        detune: (i - 1) * 3
+      });
+    });
+  }
+
+  function bgmTick() {
+    if (!audioCtx || audioCtx.state !== "running" || audioMuted) return;
+
+    const step = bgmStep % 16;
+    const quarter = step % 4;
+
+    bgmPluck(bgmLead[step], 0, step % 4 === 0 ? .052 : .037);
+
+    if (step % 2 === 0) {
+      bgmPluck(bgmBass[(step / 2) % bgmBass.length], 0, .026);
+    }
+
+    if (step % 4 === 0) {
+      bgmPad(bgmChords[(step / 4) % bgmChords.length], 0);
+    }
+
+    // ごく薄い工房の「シャッ」という拍
+    if (quarter === 2) {
+      noiseBurst({ dur: .03, gain: .0045, highpass: 5200 });
+    }
+
+    bgmStep++;
+  }
+
+  function startBgm() {
+    if (bgmTimer) return;
+    bgmTick();
+    bgmTimer = setInterval(bgmTick, 285);
+  }
+
+  let items = [];
+  let particles = [];
+  let saleFairies = [];
+  let pendingSales = [];
+  let floatTexts = [];
+  let score = 0;
+  let displayMoney = 0;
+  let currentLevel = 0;
+  let nextLevel = 0;
+  let lastShotAt = 0;
+  let gameOver = false;
+  let dangerTimer = 0;
+  let shake = 0;
+  let previousTime = performance.now();
+  let launcherX = W / 2;
+  let dragging = false;
+  let activePointerId = null;
+  let currentOrder = null;
+  let orderLevel = 3;
+  let completedCycles = 0;
+  let autoFire = false;
+
+  const wall = 10;
+  const topMargin = 152;
+  const launcherYPad = 96;
+  const dangerRatio = 0.735;
+
+  function getDangerY() {
+    const risePerCycle = Math.max(18, H * 0.026);
+    return Math.max(topMargin + 150, H * dangerRatio - completedCycles * risePerCycle);
+  }
+
+  function randSpawnLevel() {
+    const p = Math.random();
+    // 新仕様では すああま〜パプリカクッキー までが発射候補
+    if (p < 0.52) return 0;
+    if (p < 0.82) return 1;
+    if (p < 0.96) return 2;
+    return 3;
+  }
+
+  function resize() {
+    const rect = canvas.getBoundingClientRect();
+    DPR = Math.min(window.devicePixelRatio || 1, 2);
+    W = rect.width;
+    H = rect.height;
+    canvas.width = Math.round(W * DPR);
+    canvas.height = Math.round(H * DPR);
+    ctx.setTransform(DPR,0,0,DPR,0,0);
+    launcherX = Math.max(38, Math.min(W - 38, launcherX || W / 2));
+  }
+
+  window.addEventListener("resize", () => { resize(); renderOrderFrame(); }, { passive: true });
+  resize();
+  renderOrderFrame();
+
+  function reset() {
+    items = [];
+    particles = [];
+    saleFairies = [];
+    pendingSales = [];
+    floatTexts = [];
+    score = 0;
+    displayMoney = 0;
+    currentLevel = randSpawnLevel();
+    nextLevel = randSpawnLevel();
+    lastShotAt = 0;
+    dangerTimer = 0;
+    gameOver = false;
+    launcherX = W / 2;
+    currentOrder = null;
+    orderLevel = 3;
+    completedCycles = 0;
+    autoFire = false;
+    updateAutoFireButton();
+    renderCycleMilestones();
+    centerMsg.style.display = "none";
+    scoreEl.textContent = "0";
+    updateNext();
+    generateOrder();
+    updateOrderBoard();
+  }
+
+  function drawHudIcon(canvasEl, level) {
+    if (!canvasEl || !spriteSheet.complete) return;
+    const ictx = canvasEl.getContext("2d");
+    ictx.clearRect(0, 0, canvasEl.width, canvasEl.height);
+    ictx.imageSmoothingEnabled = false;
+    ictx.drawImage(spriteSheet, (level + 1) * 16, 0, 16, 16, 4, 4, canvasEl.width - 8, canvasEl.height - 8);
+    canvasEl.title = names[level];
+  }
+
+  function updateNext() {
+    drawHudIcon(currentIcon, currentLevel);
+    drawHudIcon(nextIcon, nextLevel);
+  }
+
+  function countItemsOfLevel(level) {
+    let count = 0;
+    for (const it of items) {
+      if (!it.dead && it.level === level) count++;
+    }
+    return count;
+  }
+
+  function renderCycleMilestones() {
+    cycleMilestones.innerHTML = "";
+    const visibleCount = Math.min(completedCycles, 7);
+
+    for (let i = 0; i < visibleCount; i++) {
+      const iconCanvas = document.createElement("canvas");
+      iconCanvas.width = 32;
+      iconCanvas.height = 32;
+      iconCanvas.className = "cycleMilestoneIcon";
+
+      const ictx = iconCanvas.getContext("2d");
+      ictx.imageSmoothingEnabled = false;
+      if (milestoneSpriteSheet.complete) {
+        ictx.drawImage(
+          milestoneSpriteSheet,
+          i * 16, 0, 16, 16,
+          0, 0, 32, 32
+        );
+      }
+      cycleMilestones.appendChild(iconCanvas);
+    }
+  }
+
+  function updateAutoFireButton() {
+    autoFireButton.classList.toggle("isOn", autoFire);
+    autoFireButton.setAttribute("aria-pressed", autoFire ? "true" : "false");
+    autoStateEl.textContent = autoFire ? "ON" : "OFF";
+  }
+
+  autoFireButton.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+  });
+
+  autoFireButton.addEventListener("click", (ev) => {
+    ev.preventDefault();
+    ev.stopPropagation();
+    if (gameOver) return;
+    autoFire = !autoFire;
+    updateAutoFireButton();
+    sfxToggle(autoFire);
+  });
+
+  function generateOrder() {
+    const level = orderLevel;
+
+    // 必要数は少しランダム。
+    // 上位段階ほど必要数が少なくなる傾向は残す。
+    let target = 1;
+    if (level === 3) target = 2 + Math.floor(Math.random() * 3);       // 2〜4
+    else if (level === 4) target = 2 + Math.floor(Math.random() * 3);  // 2〜4
+    else if (level === 5) target = 2 + Math.floor(Math.random() * 2);  // 2〜3
+    else if (level === 6) target = 1 + Math.floor(Math.random() * 3);  // 1〜3
+    else if (level === 7) target = 1 + Math.floor(Math.random() * 2);  // 1〜2
+    else if (level === 8) target = 1 + Math.floor(Math.random() * 2);  // 1〜2
+    else target = 1;                                                    // 最高段階
+
+    currentOrder = { level, target };
+  }
+
+  function updateOrderBoard() {
+    if (!currentOrder) return;
+    const currentCount = countItemsOfLevel(currentOrder.level);
+    drawHudIcon(orderIcon, currentOrder.level);
+    orderCurrentEl.textContent = currentCount;
+    orderTargetEl.textContent = currentOrder.target;
+    orderIcon.title = names[currentOrder.level];
+  }
+
+  function getMoneyTargetPos() {
+    const cRect = canvas.getBoundingClientRect();
+    const mRect = moneyPill.getBoundingClientRect();
+    const x = ((mRect.left + mRect.width * 0.5) - cRect.left) * (W / cRect.width);
+    const y = ((mRect.top + mRect.height * 0.5) - cRect.top) * (H / cRect.height);
+    return { x, y };
+  }
+
+  function spawnSaleFairies(itemsForSale, gain) {
+    const target = getMoneyTargetPos();
+
+    itemsForSale.forEach((it, index) => {
+      saleFairies.push({
+        x: it.x,
+        y: it.y,
+        startX: it.x,
+        startY: it.y,
+        targetX: target.x,
+        targetY: target.y,
+        delay: index * 0.06,
+        hold: 0.02 + index * 0.01,
+        t: 0,
+        duration: 0.90 + index * 0.06,
+        size: 28,
+        arrived: false
+      });
+    });
+
+    floatTexts.push({
+      x: target.x + 8,
+      y: target.y - 8,
+      delay: 0.32,
+      life: 1.0,
+      maxLife: 1.0,
+      text: `+${gain}`,
+      scale: 1.0
+    });
+  }
+
+  function updateMoneyDisplay(dt) {
+    if (displayMoney >= score) {
+      displayMoney = score;
+      return;
+    }
+    const diff = score - displayMoney;
+    const add = Math.max(1, Math.ceil(diff * Math.min(0.42, dt * 8.5)));
+    displayMoney = Math.min(score, displayMoney + add);
+    scoreEl.textContent = String(displayMoney);
+    sfxMoneyTick();
+  }
+
+  function drawFairy(x, y, size, alpha=1) {
+    if (!fairySprite.complete) return;
+    ctx.save();
+    const s = Math.round(size);
+
+    // 見えやすさ用のごく薄い光
+    ctx.globalAlpha = alpha * 0.28;
+    ctx.fillStyle = "#fff7b8";
+    ctx.beginPath();
+    ctx.arc(x, y, s * 0.42, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.globalAlpha = alpha;
+    ctx.imageSmoothingEnabled = false;
+    ctx.shadowColor = "rgba(255, 245, 170, 0.95)";
+    ctx.shadowBlur = 6;
+    ctx.drawImage(fairySprite, Math.round(x - s / 2), Math.round(y - s / 2), s, s);
+    ctx.restore();
+  }
+
+  function drawSparkle(x, y, size, alpha=1) {
+    ctx.save();
+    ctx.translate(x, y);
+    ctx.globalAlpha = alpha;
+    ctx.strokeStyle = "#fff4a8";
+    ctx.lineWidth = 2.5;
+    ctx.lineCap = "round";
+    ctx.beginPath();
+    ctx.moveTo(-size, 0); ctx.lineTo(size, 0);
+    ctx.moveTo(0, -size); ctx.lineTo(0, size);
+    ctx.moveTo(-size * 0.65, -size * 0.65); ctx.lineTo(size * 0.65, size * 0.65);
+    ctx.moveTo(-size * 0.65, size * 0.65); ctx.lineTo(size * 0.65, -size * 0.65);
+    ctx.stroke();
+    ctx.restore();
+  }
+
+  function orderReward(level, target) {
+    return Math.round(target * (level + 1) * 24 + (level + 1) * (level + 1) * 2);
+  }
+
+  function fulfillOrder() {
+    if (!currentOrder || currentOrder.resolving) return false;
+    const matching = items.filter(it => !it.dead && !it.reservedForSale && it.level === currentOrder.level);
+    if (matching.length < currentOrder.target) return false;
+
+    const chosen = matching
+      .slice()
+      .sort((a, b) => a.age - b.age)
+      .slice(0, currentOrder.target);
+
+    const gain = orderReward(currentOrder.level, currentOrder.target);
+
+    // 完成品を一瞬ちゃんと見せる。
+    // この間は存在し続けるが、対象アイテムだけはそれ以上合体しない。
+    for (const it of chosen) {
+      it.reservedForSale = true;
+      it.saleHold = 0.26;
+      it.saleSparkle = 0.26;
+    }
+
+    currentOrder.resolving = true;
+    sfxOrderReady();
+    pendingSales.push({
+      items: chosen,
+      gain,
+      nextLevel: currentOrder.level >= LEVELS - 1 ? 3 : currentOrder.level + 1,
+      completesCycle: currentOrder.level >= LEVELS - 1,
+      launched: false
+    });
+
+    updateOrderBoard();
+    return true;
+  }
+
+  function makeItem(x, y, level, vx=0, vy=0) {
+    return {
+      id: crypto.randomUUID ? crypto.randomUUID() : Math.random().toString(36).slice(2),
+      x, y, vx, vy,
+      level,
+      r: radii[level],
+      age: 0,
+      justMerged: 0,
+      reservedForSale: false,
+      saleHold: 0,
+      saleSparkle: 0,
+      dead: false
+    };
+  }
+
+  function clampLauncherX(x) {
+    const r = radii[currentLevel];
+    return Math.max(wall + r + 4, Math.min(W - wall - r - 4, x));
+  }
+
+  function shootCurrent() {
+    if (gameOver) return;
+    const now = performance.now();
+    if (now - lastShotAt < 430) return;
+
+    const r = radii[currentLevel];
+    launcherX = clampLauncherX(launcherX);
+
+    const sy = H - launcherYPad;
+    const speed = Math.min(900, Math.max(680, H * 0.98));
+
+    // 常に完全な真上へ発射。
+    const item = makeItem(
+      launcherX,
+      sy - r - 8,
+      currentLevel,
+      0,
+      -speed
+    );
+    items.push(item);
+    sfxShoot();
+
+    currentLevel = nextLevel;
+    nextLevel = randSpawnLevel();
+    updateNext();
+    lastShotAt = now;
+    shake = 0;
+  }
+
+  function pointerPos(ev) {
+    const r = canvas.getBoundingClientRect();
+    return {
+      x: (ev.clientX - r.left) * (W / r.width),
+      y: (ev.clientY - r.top) * (H / r.height)
+    };
+  }
+
+  canvas.addEventListener("pointerdown", (ev) => {
+    ev.preventDefault();
+    const p = pointerPos(ev);
+    dragging = true;
+    activePointerId = ev.pointerId;
+    launcherX = clampLauncherX(p.x);
+    if (canvas.setPointerCapture) {
+      try { canvas.setPointerCapture(ev.pointerId); } catch (e) {}
+    }
+  });
+
+  canvas.addEventListener("pointermove", (ev) => {
+    // PCではマウスを動かすだけで発射位置が左右に追従。
+    // スマホ/タッチ操作は今まで通り、ドラッグ中だけ動く。
+    if (ev.pointerType === "mouse" && !dragging) {
+      const p = pointerPos(ev);
+      launcherX = clampLauncherX(p.x);
+      return;
+    }
+
+    if (!dragging || ev.pointerId !== activePointerId) return;
+    ev.preventDefault();
+    const p = pointerPos(ev);
+    launcherX = clampLauncherX(p.x);
+  });
+
+  function releaseShot(ev) {
+    if (!dragging || ev.pointerId !== activePointerId) return;
+    ev.preventDefault();
+    const p = pointerPos(ev);
+    launcherX = clampLauncherX(p.x);
+    dragging = false;
+    activePointerId = null;
+    if (canvas.releasePointerCapture) {
+      try { canvas.releasePointerCapture(ev.pointerId); } catch (e) {}
+    }
+    if (!autoFire) {
+      shootCurrent();
+    }
+  }
+
+  canvas.addEventListener("pointerup", releaseShot);
+  canvas.addEventListener("pointercancel", (ev) => {
+    if (!dragging || ev.pointerId !== activePointerId) return;
+    dragging = false;
+    activePointerId = null;
+    if (canvas.releasePointerCapture) {
+      try { canvas.releasePointerCapture(ev.pointerId); } catch (e) {}
+    }
+  });
+
+  restartBtn.addEventListener("click", reset);
+
+  function mergePair(a, b) {
+    if (a.dead || b.dead || a.level !== b.level || a.reservedForSale || b.reservedForSale) return false;
+
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.hypot(dx, dy);
+    if (dist > a.r + b.r) return false;
+
+    // 最終段階同士は合体せず、通常衝突。
+    if (a.level >= LEVELS - 1) return false;
+
+    a.dead = b.dead = true;
+    const massA = Math.pow(a.r, 1.65);
+    const massB = Math.pow(b.r, 1.65);
+    const x = (a.x * massA + b.x * massB) / (massA + massB);
+    const y = (a.y * massA + b.y * massB) / (massA + massB);
+    const totalMass = massA + massB;
+    const vx = ((a.vx * massA + b.vx * massB) / totalMass) * 0.72;
+    const vy = ((a.vy * massA + b.vy * massB) / totalMass) * 0.72;
+
+    const n = makeItem(x, y, a.level + 1, vx, vy);
+    n.justMerged = 0.26;
+    items.push(n);
+    sfxMerge(a.level);
+
+    // 合体そのものではお金は増えない。
+    shake = 0;
+
+    for (let i=0; i<10 + a.level*2; i++) {
+      const ang = Math.random() * Math.PI * 2;
+      const spd = 40 + Math.random() * 110;
+      particles.push({
+        x, y,
+        vx: Math.cos(ang)*spd,
+        vy: Math.sin(ang)*spd,
+        life: .45 + Math.random()*.25,
+        maxLife: .7,
+        size: 2 + Math.random()*4
+      });
+    }
+    return true;
+  }
+
+  function solveCollision(a, b) {
+    if (a.dead || b.dead) return;
+
+    const dx = b.x - a.x;
+    const dy = b.y - a.y;
+    const dist = Math.hypot(dx, dy);
+    const minDist = a.r + b.r;
+    if (dist <= 0 || dist >= minDist) return;
+
+    const nx = dx / dist;
+    const ny = dy / dist;
+    const overlap = minDist - dist;
+
+    // 大きい物ほど動きにくい。小さい方が多めに押し出される。
+    const massA = a.r * a.r;
+    const massB = b.r * b.r;
+    const invMassA = 1 / massA;
+    const invMassB = 1 / massB;
+    const invMassSum = invMassA + invMassB;
+
+    const moveA = invMassA / invMassSum;
+    const moveB = invMassB / invMassSum;
+
+    a.x -= nx * overlap * moveA;
+    a.y -= ny * overlap * moveA;
+    b.x += nx * overlap * moveB;
+    b.y += ny * overlap * moveB;
+
+    const rvx = b.vx - a.vx;
+    const rvy = b.vy - a.vy;
+    const velAlongNormal = rvx * nx + rvy * ny;
+    if (velAlongNormal > 0) return;
+
+    if (velAlongNormal < -58) {
+      sfxCollision(Math.min(1, Math.abs(velAlongNormal) / 360));
+    }
+
+    // ぶつかった時の跳ね返りを、全方向ほんの少しだけ穏やかにする。
+    // ツルツル感は残しつつ、暴れすぎないように微調整。
+    const restitution = 0.17;
+    const impulse = -(1 + restitution) * velAlongNormal / invMassSum;
+    const sideImpulseScale = 0.78;
+    const overallImpulseScale = 0.94;
+
+    a.vx -= impulse * nx * invMassA * sideImpulseScale * overallImpulseScale;
+    a.vy -= impulse * ny * invMassA * overallImpulseScale;
+    b.vx += impulse * nx * invMassB * sideImpulseScale * overallImpulseScale;
+    b.vy += impulse * ny * invMassB * overallImpulseScale;
+
+    // 接触時の追加押し出しも全体に少し控えめ。
+    const pushBoost = Math.min(27, Math.max(0, -velAlongNormal) * 0.037);
+    const sidePushScale = 0.72;
+    const overallPushScale = 0.92;
+    a.vx -= nx * pushBoost * moveA * sidePushScale * overallPushScale;
+    a.vy -= ny * pushBoost * moveA * overallPushScale;
+    b.vx += nx * pushBoost * moveB * sidePushScale * overallPushScale;
+    b.vy += ny * pushBoost * moveB * overallPushScale;
+
+    // 接線方向の滑りもわずかに静かに。
+    const tx = -ny;
+    const ty = nx;
+    const relTangent = rvx * tx + rvy * ty;
+    const tangentImpulse = -relTangent * 0.007 / invMassSum;
+
+    a.vx -= tangentImpulse * tx * invMassA;
+    a.vy -= tangentImpulse * ty * invMassA;
+    b.vx += tangentImpulse * tx * invMassB;
+    b.vy += tangentImpulse * ty * invMassB;
+  }
+
+  function step(dt) {
+    if (gameOver) return;
+
+    // 連打ON中は、現在の発射位置から一定テンポで自動発射。
+    if (autoFire && !dragging && performance.now() - lastShotAt >= 455) {
+      shootCurrent();
+    }
+
+    // 重力はなし。水平なツルツルの机の上を滑るイメージ。
+    const floorY = H - launcherYPad + 18;
+    const tableDrag = Math.exp(-0.78 * dt);
+
+    for (const it of items) {
+      if (it.dead) continue;
+      it.age += dt;
+      it.justMerged = Math.max(0, it.justMerged - dt);
+      if (it.saleHold > 0) it.saleHold = Math.max(0, it.saleHold - dt);
+      if (it.saleSparkle > 0) it.saleSparkle = Math.max(0, it.saleSparkle - dt);
+
+      // 空気抵抗ではなく、机とのごく弱い摩擦。
+      // 撃った物は上端まで届くが、進むほど少しずつ速度が落ちる。
+      it.vx *= tableDrag;
+      it.vy *= tableDrag;
+
+      it.x += it.vx * dt;
+      it.y += it.vy * dt;
+
+      // 左右の壁。少しだけ跳ね返り、壁沿いにはよく滑る。
+      if (it.x - it.r < wall) {
+        it.x = wall + it.r;
+        it.vx = Math.abs(it.vx) * 0.72;
+      }
+      if (it.x + it.r > W - wall) {
+        it.x = W - wall - it.r;
+        it.vx = -Math.abs(it.vx) * 0.72;
+      }
+
+      // 一番奥の辺は反射なし。
+      // 直接当たった物はそこで止まり、横方向だけごく少し残る。
+      const ceiling = topMargin;
+      if (it.y - it.r < ceiling) {
+        it.y = ceiling + it.r;
+        if (it.vy < 0) it.vy = 0;
+        it.vx *= 0.92;
+      }
+
+      // 発射口より下には抜けない。
+      if (it.y + it.r > floorY) {
+        it.y = floorY - it.r;
+        it.vy = -Math.abs(it.vy) * 0.45;
+        it.vx *= 0.995;
+      }
+
+      // ごく遅くなったら静止。ただし他の物が当たればまた動く。
+      if (Math.abs(it.vx) < 3.0) it.vx = 0;
+      if (Math.abs(it.vy) < 3.0) it.vy = 0;
+    }
+
+    // まず注文達成判定。
+    // 必要数が揃った依頼品は、隣接していても先に保護して回収演出へ入れる。
+    if (currentOrder && !currentOrder.resolving) {
+      fulfillOrder();
+      updateOrderBoard();
+    }
+
+    // その後にマージ判定。
+    // マージで新しい依頼品が完成した場合も、次の結合判定より先に即チェックして保護する。
+    for (let pass=0; pass<2; pass++) {
+      for (let i=0; i<items.length; i++) {
+        const a = items[i];
+        if (a.dead) continue;
+        for (let j=i+1; j<items.length; j++) {
+          const b = items[j];
+          if (b.dead) continue;
+          if (a.level === b.level && mergePair(a,b)) {
+            if (currentOrder && !currentOrder.resolving) {
+              fulfillOrder();
+              updateOrderBoard();
+            }
+            break;
+          }
+        }
+      }
+    }
+
+    // 通常衝突
+    for (let pass=0; pass<3; pass++) {
+      for (let i=0; i<items.length; i++) {
+        const a = items[i];
+        if (a.dead) continue;
+        for (let j=i+1; j<items.length; j++) {
+          solveCollision(a, items[j]);
+        }
+      }
+    }
+
+    items = items.filter(it => !it.dead);
+
+    // 注文達成済みアイテムは、一瞬見せてから回収する。
+    for (const sale of pendingSales) {
+      if (sale.launched) continue;
+      const ready = sale.items.every(it => !it.dead && it.saleHold <= 0);
+      if (!ready) continue;
+
+      let cx = 0, cy = 0;
+      for (const it of sale.items) {
+        cx += it.x;
+        cy += it.y;
+      }
+      cx /= sale.items.length;
+      cy /= sale.items.length;
+
+      // その場のきらめき
+      for (let i = 0; i < 12; i++) {
+        const ang = Math.random() * Math.PI * 2;
+        const spd = 28 + Math.random() * 80;
+        particles.push({
+          x: cx,
+          y: cy,
+          vx: Math.cos(ang) * spd,
+          vy: Math.sin(ang) * spd,
+          life: .45 + Math.random() * .18,
+          maxLife: .7,
+          size: 2 + Math.random() * 4
+        });
+      }
+
+      // 消えて妖精になる
+      spawnSaleFairies(sale.items, sale.gain);
+      sfxFairyFly();
+      for (const it of sale.items) {
+        it.dead = true;
+      }
+      score += sale.gain;
+      sale.launched = true;
+
+      // 最高段階の注文を回収できたら、1周クリア。
+      if (sale.completesCycle) {
+        completedCycles += 1;
+        renderCycleMilestones();
+        sfxCycleComplete();
+      }
+
+      // 次の注文へ進める
+      orderLevel = sale.nextLevel;
+      generateOrder();
+      currentOrder.resolving = false;
+      updateOrderBoard();
+    }
+
+    items = items.filter(it => !it.dead);
+    pendingSales = pendingSales.filter(sale => !sale.launched);
+
+    // 危険ラインより下まで、落ち着いた塊が侵入したらカウント
+    const dangerY = getDangerY();
+    let danger = false;
+    for (const it of items) {
+      if (it.age > 1.4 && it.y + it.r > dangerY && Math.hypot(it.vx, it.vy) < 55) {
+        danger = true;
+        break;
+      }
+    }
+    dangerTimer = danger ? dangerTimer + dt : Math.max(0, dangerTimer - dt*1.8);
+
+    if (dangerTimer > 2.2) {
+      gameOver = true;
+      sfxGameOver();
+      finalScore.textContent = `売上 ${score}G`;
+      centerMsg.style.display = "block";
+    }
+
+    for (const p of particles) {
+      p.life -= dt;
+      p.x += p.vx * dt;
+      p.y += p.vy * dt;
+      p.vx *= .97;
+      p.vy *= .97;
+    }
+    particles = particles.filter(p => p.life > 0);
+
+    // 妖精の回収アニメ
+    for (const f of saleFairies) {
+      if (f.delay > 0) {
+        f.delay -= dt;
+        continue;
+      }
+
+      // 変化した瞬間、一瞬だけその場にとどまってキラリン
+      if (f.hold > 0) {
+        f.hold -= dt;
+        f.x = f.startX;
+        f.y = f.startY;
+        continue;
+      }
+
+      f.t += dt;
+      const p = Math.min(1, f.t / f.duration);
+      const q = 1 - p;
+
+      // 少しだけ弧を描いて飛ぶ
+      const ctrlX = (f.startX + f.targetX) * 0.5 + 10;
+      const ctrlY = Math.min(f.startY, f.targetY) - 42;
+      f.x = q * q * f.startX + 2 * q * p * ctrlX + p * p * f.targetX;
+      f.y = q * q * f.startY + 2 * q * p * ctrlY + p * p * f.targetY;
+
+      if (p >= 1 && !f.arrived) {
+        f.arrived = true;
+      }
+    }
+    saleFairies = saleFairies.filter(f => !(f.arrived && f.t >= f.duration));
+
+    // +〇〇 テキスト
+    for (const t of floatTexts) {
+      if (t.delay > 0) {
+        t.delay -= dt;
+        continue;
+      }
+      t.life -= dt;
+      t.y -= 18 * dt;
+      t.scale = Math.min(1.16, t.scale + dt * 0.35);
+    }
+    floatTexts = floatTexts.filter(t => t.life > 0);
+
+    updateMoneyDisplay(dt);
+
+    shake *= Math.pow(.08, dt);
+  }
+
+  function roundedRect(x,y,w,h,r) {
+    const rr = Math.min(r,w/2,h/2);
+    ctx.beginPath();
+    ctx.moveTo(x+rr,y);
+    ctx.arcTo(x+w,y,x+w,y+h,rr);
+    ctx.arcTo(x+w,y+h,x,y+h,rr);
+    ctx.arcTo(x,y+h,x,y,rr);
+    ctx.arcTo(x,y,x+w,y,rr);
+    ctx.closePath();
+  }
+
+  function drawRepeatPatch(targetCtx, img, sx, sy, sw, sh, dx, dy, dw, dh) {
+    for (let yy = 0; yy < dh; yy += sh) {
+      for (let xx = 0; xx < dw; xx += sw) {
+        const pw = Math.min(sw, dw - xx);
+        const ph = Math.min(sh, dh - yy);
+        targetCtx.drawImage(img, sx, sy, pw, ph, dx + xx, dy + yy, pw, ph);
+      }
+    }
+  }
+
+  // 9分割だが、「引き伸ばし」ではなく小片を並べて埋める
+  function drawTiledFrame(targetCtx, img, dx, dy, dw, dh) {
+    if (!img.complete) return;
+
+    const sw = img.width;
+    const sh = img.height;
+
+    const left = Math.floor(sw / 3);
+    const right = Math.floor(sw / 3);
+    const top = Math.floor(sh / 3);
+    const bottom = Math.floor(sh / 3);
+
+    const centerW = sw - left - right;
+    const centerH = sh - top - bottom;
+
+    const innerW = Math.max(1, dw - left - right);
+    const innerH = Math.max(1, dh - top - bottom);
+
+    // corners
+    targetCtx.drawImage(img, 0, 0, left, top, dx, dy, left, top);
+    targetCtx.drawImage(img, sw - right, 0, right, top, dx + dw - right, dy, right, top);
+    targetCtx.drawImage(img, 0, sh - bottom, left, bottom, dx, dy + dh - bottom, left, bottom);
+    targetCtx.drawImage(img, sw - right, sh - bottom, right, bottom, dx + dw - right, dy + dh - bottom, right, bottom);
+
+    // edges repeat
+    drawRepeatPatch(targetCtx, img, left, 0, centerW, top, dx + left, dy, innerW, top);
+    drawRepeatPatch(targetCtx, img, left, sh - bottom, centerW, bottom, dx + left, dy + dh - bottom, innerW, bottom);
+    drawRepeatPatch(targetCtx, img, 0, top, left, centerH, dx, dy + top, left, innerH);
+    drawRepeatPatch(targetCtx, img, sw - right, top, right, centerH, dx + dw - right, dy + top, right, innerH);
+
+    // center repeat
+    drawRepeatPatch(targetCtx, img, left, top, centerW, centerH, dx + left, dy + top, innerW, innerH);
+  }
+
+  function renderOrderFrame() {
+    // 注文ボードはCSS図形で描画するため、追加描画は不要。
+  }
+
+  function drawPixelTableField(x, y, w, h) {
+    ctx.save();
+    ctx.imageSmoothingEnabled = false;
+
+    // 外枠
+    ctx.fillStyle = "#c4904f";
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), Math.round(h));
+
+    // 濃い縁
+    ctx.fillStyle = "#9c6b34";
+    ctx.fillRect(Math.round(x), Math.round(y), Math.round(w), 5);
+    ctx.fillRect(Math.round(x), Math.round(y), 5, Math.round(h));
+    ctx.fillRect(Math.round(x + w - 5), Math.round(y), 5, Math.round(h));
+    ctx.fillRect(Math.round(x), Math.round(y + h - 5), Math.round(w), 5);
+
+    // 明るい内側縁
+    ctx.fillStyle = "#e5bf73";
+    ctx.fillRect(Math.round(x + 5), Math.round(y + 5), Math.round(w - 10), 3);
+    ctx.fillRect(Math.round(x + 5), Math.round(y + 5), 3, Math.round(h - 10));
+    ctx.fillRect(Math.round(x + w - 8), Math.round(y + 5), 3, Math.round(h - 10));
+    ctx.fillRect(Math.round(x + 5), Math.round(y + h - 8), Math.round(w - 10), 3);
+
+    // 天板の内側
+    const ix = Math.round(x + 10);
+    const iy = Math.round(y + 10);
+    const iw = Math.round(w - 20);
+    const ih = Math.round(h - 20);
+    ctx.fillStyle = "#dca567";
+    ctx.fillRect(ix, iy, iw, ih);
+
+    // ドット絵感のある木目ブロック
+    const tile = 46;
+    const colors = ["#e0b86a", "#d9a164", "#e3bf75", "#d89a5c"];
+    for (let yy = iy; yy < iy + ih; yy += tile) {
+      for (let xx = ix; xx < ix + iw; xx += tile) {
+        const c = colors[((Math.floor((xx - ix) / tile) + Math.floor((yy - iy) / tile)) % colors.length)];
+        ctx.fillStyle = c;
+        ctx.fillRect(xx, yy, Math.min(tile, ix + iw - xx), Math.min(tile, iy + ih - yy));
+
+        // 小さな陰影をブロックの一部に入れる
+        ctx.fillStyle = "rgba(255, 235, 170, 0.14)";
+        ctx.fillRect(xx + 2, yy + 2, Math.min(tile * 0.46, ix + iw - xx - 2), Math.min(tile * 0.46, iy + ih - yy - 2));
+      }
+    }
+
+    // 細い木目ライン
+    ctx.fillStyle = "rgba(168, 114, 54, 0.18)";
+    for (let yy = iy + 12; yy < iy + ih; yy += 64) {
+      ctx.fillRect(ix, yy, iw, 2);
+    }
+    for (let xx = ix + 14; xx < ix + iw; xx += 72) {
+      ctx.fillRect(xx, iy, 2, ih);
+    }
+
+    ctx.restore();
+  }
+
+  function drawBackground() {
+    // 工房の壁
+    ctx.fillStyle = "#d7c59b";
+    ctx.fillRect(0, 0, W, H);
+
+    // 上部の少し暗い天井影
+    ctx.fillStyle = "#8b6c4c";
+    ctx.fillRect(0, 0, W, Math.round(H * 0.10));
+
+    // 漆喰っぽい壁のブロック感
+    const wallTop = Math.round(H * 0.10);
+    const wallBottom = Math.round(H * 0.42);
+    ctx.fillStyle = "#cdb88c";
+    ctx.fillRect(0, wallTop, W, wallBottom - wallTop);
+
+    const brickW = 54;
+    const brickH = 24;
+    for (let y = wallTop; y < wallBottom; y += brickH) {
+      const offset = ((Math.floor((y - wallTop) / brickH) % 2) * brickW / 2);
+      for (let x = -offset; x < W; x += brickW) {
+        ctx.fillStyle = ((Math.floor(x / brickW) + Math.floor(y / brickH)) % 2 === 0)
+          ? "rgba(255,244,213,.12)"
+          : "rgba(96,73,47,.05)";
+        ctx.fillRect(Math.round(x), Math.round(y), brickW - 2, brickH - 2);
+      }
+    }
+
+    // 左の棚
+    const shelfX = 14;
+    const shelfY = wallTop + 18;
+    const shelfW = 88;
+    const shelfH = 78;
+    ctx.fillStyle = "#6f4b2f";
+    ctx.fillRect(shelfX, shelfY, shelfW, shelfH);
+    ctx.fillStyle = "#a36d3f";
+    ctx.fillRect(shelfX + 5, shelfY + 5, shelfW - 10, shelfH - 10);
+    ctx.fillStyle = "#4f3828";
+    ctx.fillRect(shelfX + 8, shelfY + 30, shelfW - 16, 5);
+    ctx.fillRect(shelfX + 8, shelfY + 56, shelfW - 16, 5);
+
+    // 棚の瓶や箱
+    ctx.fillStyle = "#8fc7bb";
+    ctx.fillRect(shelfX + 14, shelfY + 10, 12, 18);
+    ctx.fillStyle = "#d8a34f";
+    ctx.fillRect(shelfX + 34, shelfY + 12, 15, 16);
+    ctx.fillStyle = "#8f5b45";
+    ctx.fillRect(shelfX + 57, shelfY + 9, 18, 19);
+
+    ctx.fillStyle = "#7f9f6c";
+    ctx.fillRect(shelfX + 16, shelfY + 39, 16, 15);
+    ctx.fillStyle = "#c67d58";
+    ctx.fillRect(shelfX + 42, shelfY + 38, 13, 16);
+    ctx.fillStyle = "#a789c2";
+    ctx.fillRect(shelfX + 63, shelfY + 40, 12, 14);
+
+    // 右側の道具掛け
+    const pegX = W - 104;
+    const pegY = wallTop + 20;
+    ctx.fillStyle = "#9f7b55";
+    ctx.fillRect(pegX, pegY, 88, 66);
+    ctx.fillStyle = "#806342";
+    for (let py = pegY + 10; py < pegY + 60; py += 16) {
+      for (let px = pegX + 10; px < pegX + 80; px += 18) {
+        ctx.fillRect(px, py, 3, 3);
+      }
+    }
+
+    // 吊り下げ工具
+    ctx.strokeStyle = "#3e4549";
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(pegX + 24, pegY + 18);
+    ctx.lineTo(pegX + 24, pegY + 44);
+    ctx.lineTo(pegX + 18, pegY + 52);
+    ctx.stroke();
+
+    ctx.strokeStyle = "#6f5841";
+    ctx.beginPath();
+    ctx.moveTo(pegX + 54, pegY + 16);
+    ctx.lineTo(pegX + 54, pegY + 50);
+    ctx.stroke();
+
+    // 壁の横木
+    ctx.fillStyle = "#7a5638";
+    ctx.fillRect(0, wallBottom - 10, W, 10);
+    ctx.fillStyle = "#b0804f";
+    ctx.fillRect(0, wallBottom, W, 8);
+
+    // テーブル奥の小物影
+    ctx.fillStyle = "rgba(58,39,25,.14)";
+    ctx.fillRect(0, topMargin - 12, W, 8);
+
+    // ゲーム盤（図形で作るドット絵風の木テーブル）
+    const bx = wall, by = topMargin-8, bw = W-wall*2, bh = H-topMargin-launcherYPad+20;
+    drawPixelTableField(bx, by, bw, bh);
+
+    // 危険ライン
+    const dangerY = getDangerY();
+    ctx.save();
+    ctx.setLineDash([13,12]);
+    ctx.lineWidth = 4;
+    const hot = Math.min(1, dangerTimer / 2.2);
+    ctx.strokeStyle = `rgba(255, ${Math.round(255-130*hot)}, ${Math.round(255-190*hot)}, ${0.72+hot*.2})`;
+    ctx.beginPath();
+    ctx.moveTo(wall+12,dangerY);
+    ctx.lineTo(W-wall-12,dangerY);
+    ctx.stroke();
+    ctx.restore();
+
+    // 真上ショット用のガイドライン
+    const lx = launcherX, ly = H-launcherYPad;
+    ctx.save();
+    ctx.setLineDash([10, 10]);
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "rgba(255,255,255,.92)";
+    ctx.shadowColor = "rgba(37,108,120,.28)";
+    ctx.shadowBlur = 4;
+    ctx.beginPath();
+    ctx.moveTo(lx, topMargin + 8);
+    ctx.lineTo(lx, ly - 34);
+    ctx.stroke();
+    ctx.restore();
+
+    // 発射台
+
+    ctx.fillStyle = "rgba(255,255,255,.92)";
+    ctx.beginPath();
+    ctx.arc(lx,ly,20,0,Math.PI*2);
+    ctx.fill();
+    ctx.lineWidth = 3;
+    ctx.strokeStyle = "#2f8f68";
+    ctx.stroke();
+  }
+
+  function drawSprite(level, x, y, size, alpha=1) {
+    if (!spriteSheet.complete) return;
+    ctx.save();
+    ctx.globalAlpha = alpha;
+    ctx.imageSmoothingEnabled = false;
+
+    // ドット絵を整数ピクセルに寄せて、移動中の細かなちらつきを抑える。
+    const drawSize = Math.max(1, Math.round(size));
+    const dx = Math.round(x - drawSize / 2);
+    const dy = Math.round(y - drawSize / 2);
+
+    ctx.drawImage(
+      spriteSheet,
+      (level + 1) * 16, 0, 16, 16,
+      dx, dy, drawSize, drawSize
+    );
+    ctx.restore();
+  }
+
+  function draw() {
+    ctx.clearRect(0,0,W,H);
+
+    ctx.save();
+
+    drawBackground();
+
+    // アイテム
+    const sorted = [...items].sort((a,b) => a.r-b.r);
+    for (const it of sorted) {
+      const pulse = it.justMerged > 0 ? 1 + Math.sin(it.justMerged*45)*.08 : 1;
+      ctx.save();
+      ctx.translate(it.x,it.y);
+      ctx.scale(pulse,pulse);
+
+      // 柔らかな影
+      ctx.fillStyle = "rgba(0,0,0,.13)";
+      ctx.beginPath();
+      ctx.ellipse(2, it.r*.75, it.r*.75, it.r*.28, 0, 0, Math.PI*2);
+      ctx.fill();
+
+      // 白いバブル台座で視認性を確保
+      ctx.fillStyle = "rgba(255,255,255,.90)";
+      ctx.beginPath();
+      ctx.arc(0,0,it.r*.92,0,Math.PI*2);
+      ctx.fill();
+      ctx.lineWidth = 2.5;
+      ctx.strokeStyle = it.reservedForSale ? "rgba(255,213,74,.95)" : "rgba(58,112,105,.35)";
+      ctx.stroke();
+
+      if (it.reservedForSale) {
+        ctx.fillStyle = "rgba(255, 240, 156, .28)";
+        ctx.beginPath();
+        ctx.arc(0, 0, it.r * 1.06, 0, Math.PI * 2);
+        ctx.fill();
+      }
+
+      drawSprite(it.level, 0, 0, it.r*1.72);
+
+      if (it.reservedForSale) {
+        const sp = 0.5 + 0.5 * Math.sin((it.saleSparkle + it.age) * 32);
+        drawSparkle(0, 0, it.r * (0.72 + sp * 0.10), 0.82);
+      }
+      ctx.restore();
+    }
+
+    // パーティクル
+    for (const p of particles) {
+      const a = Math.max(0,p.life/p.maxLife);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = "white";
+      ctx.beginPath();
+      ctx.arc(p.x,p.y,p.size,0,Math.PI*2);
+      ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+
+    // 注文達成時の妖精アニメ
+    for (const f of saleFairies) {
+      if (f.delay > 0) continue;
+
+      if (f.hold > 0) {
+        const holdRatio = Math.max(0, Math.min(1, f.hold / 0.10));
+        drawSparkle(f.startX, f.startY, 14 - holdRatio * 4, 0.95);
+        drawFairy(f.startX, f.startY, f.size, 1);
+        continue;
+      }
+
+      const progress = Math.min(1, f.t / f.duration);
+      if (progress < 0.12) {
+        const sparkleA = 1 - progress / 0.12;
+        drawSparkle(f.startX, f.startY, 10 + progress * 8, sparkleA * 0.85);
+      }
+      const alpha = progress > 0.86 ? (1 - (progress - 0.86) / 0.14) : 1;
+      drawFairy(f.x, f.y, f.size, alpha);
+    }
+
+    // +〇〇表示
+    for (const t of floatTexts) {
+      if (t.delay > 0) continue;
+      const a = Math.max(0, t.life / t.maxLife);
+      ctx.save();
+      ctx.globalAlpha = a;
+      ctx.translate(t.x, t.y);
+      ctx.scale(t.scale, t.scale);
+      ctx.font = "900 20px system-ui, -apple-system, sans-serif";
+      ctx.textAlign = "left";
+      ctx.textBaseline = "middle";
+      ctx.lineWidth = 4;
+      ctx.strokeStyle = "rgba(255,255,255,.96)";
+      ctx.strokeText(t.text, 0, 0);
+      ctx.fillStyle = "#ffb02e";
+      ctx.fillText(t.text, 0, 0);
+      ctx.restore();
+    }
+
+    // 発射位置にはアイコンを置かず、シンプルな上向き矢印だけを表示
+    const ax = launcherX;
+    const ay = H - launcherYPad;
+    ctx.save();
+    ctx.translate(Math.round(ax), Math.round(ay));
+
+    ctx.lineCap = "round";
+    ctx.lineJoin = "round";
+    ctx.strokeStyle = "#2f8f68";
+    ctx.fillStyle = "#2f8f68";
+    ctx.lineWidth = 3.5;
+
+    // シャフト
+    ctx.beginPath();
+    ctx.moveTo(0, 7);
+    ctx.lineTo(0, -4);
+    ctx.stroke();
+
+    // 矢じり
+    ctx.beginPath();
+    ctx.moveTo(0, -11);
+    ctx.lineTo(-7, -1);
+    ctx.lineTo(7, -1);
+    ctx.closePath();
+    ctx.fill();
+
+    // うっすら白縁
+    ctx.strokeStyle = "rgba(255,255,255,.95)";
+    ctx.lineWidth = 2;
+    ctx.beginPath();
+    ctx.moveTo(0, 7);
+    ctx.lineTo(0, -4);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.moveTo(0, -15);
+    ctx.lineTo(-8, -4);
+    ctx.lineTo(8, -4);
+    ctx.closePath();
+    ctx.stroke();
+
+    ctx.restore();
+
+    ctx.restore();
+
+    // 危険時間ゲージ
+    if (dangerTimer > .05) {
+      const w = Math.min(W*.62,260), h=10, x=(W-w)/2, y=topMargin+8;
+      ctx.fillStyle="rgba(255,255,255,.72)";
+      roundedRect(x,y,w,h,6); ctx.fill();
+      ctx.fillStyle="#ff6b5c";
+      roundedRect(x,y,w*Math.min(1,dangerTimer/2.2),h,6); ctx.fill();
+    }
+  }
+
+  function loop(t) {
+    const dt = Math.min(.025, (t-previousTime)/1000 || .016);
+    previousTime = t;
+    step(dt);
+    draw();
+    requestAnimationFrame(loop);
+  }
+
+  function buildEvolutionBar() {
+    evoItems.innerHTML = "";
+    for (let i = 0; i < LEVELS; i++) {
+      const cell = document.createElement("div");
+      cell.className = "evoCell";
+
+      const iconCanvas = document.createElement("canvas");
+      iconCanvas.width = 32;
+      iconCanvas.height = 32;
+      iconCanvas.className = "evoIcon";
+      const ictx = iconCanvas.getContext("2d");
+      ictx.imageSmoothingEnabled = false;
+      ictx.drawImage(spriteSheet, (i + 1) * 16, 0, 16, 16, 0, 0, 32, 32);
+
+      cell.appendChild(iconCanvas);
+      evoItems.appendChild(cell);
+
+      if (i < LEVELS - 1) {
+        const arrow = document.createElement("div");
+        arrow.className = "evoArrow";
+        arrow.textContent = "›";
+        evoItems.appendChild(arrow);
+      }
+    }
+  }
+
+  spriteSheet.onload = () => {
+    buildEvolutionBar();
+    reset();
+    renderOrderFrame();
+    requestAnimationFrame(loop);
+  };
+
+  milestoneSpriteSheet.onload = renderCycleMilestones;
+
+})();
+</script>
+</body>
+</html>
